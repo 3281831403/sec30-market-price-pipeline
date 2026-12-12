@@ -14,18 +14,36 @@ from __future__ import annotations
 import re
 
 from . import Budget
+from .ingest import ASK_MAX
 
 TAKE_MAX = 40
 
 _BUCKET = re.compile(r"^ITM-\d{3}$", re.I)
+
+_KEYS = frozenset(("item", "max_price", "limit"))
 
 
 def check(spec):
     """Return ``(ok, reason)`` for a question."""
     if not isinstance(spec, dict):
         return False, "bad_shape"
-    if "item" not in spec or "max_price" not in spec or "limit" not in spec:
+    if not _KEYS.issubset(spec):
         return False, "bad_fields"
+    if set(spec) != _KEYS:
+        return False, "bad_fields"
+    item = spec["item"]
+    if not isinstance(item, str) or not _BUCKET.match(item):
+        return False, "bad_item"
+    max_price = spec["max_price"]
+    if isinstance(max_price, bool) or not isinstance(max_price, int):
+        return False, "bad_price"
+    if not 0 <= max_price <= ASK_MAX:
+        return False, "bad_price"
+    limit = spec["limit"]
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        return False, "bad_limit"
+    if not 1 <= limit <= TAKE_MAX:
+        return False, "bad_limit"
     return True, ""
 
 
@@ -42,20 +60,22 @@ def _hit(record):
 def run(index, cache, spec, budget=None):
     """Assemble the answer for an already checked question."""
     budget = budget if budget is not None else Budget()
-    key = (spec["item"], spec["limit"])
+    key = (spec["item"], spec["max_price"], spec["limit"])
     cached = cache.fetch(key)
     if cached is not None:
         return cached
     budget.spend(1)
+    records = index["records"]
+    limit = spec["limit"]
+    max_price = spec["max_price"]
     hits = []
     for rid in index["postings"].get(spec["item"], ()):
         budget.spend(1)
-        record = index["records_by_id"][rid]
-        if record["price"] > spec["max_price"]:
-            continue
+        record = records[rid]
+        if record["price"] > max_price:
+            break
         hits.append(_hit(record))
-        budget.spend(1)
-    hits.sort(key=lambda item: item["id"])
-    del hits[spec["limit"]:]
+        if len(hits) >= limit:
+            break
     cache.store(key, hits)
     return hits

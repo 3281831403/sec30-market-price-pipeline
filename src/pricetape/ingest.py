@@ -18,6 +18,8 @@ from . import Budget
 
 STATES = ('live', 'sold', 'pulled')
 
+ASK_MAX = 60000
+QTY_MAX = 64
 
 _ITEM = re.compile(r"^ITM-\d{3}$", re.I)
 _LISTING = re.compile(r"^[0-9a-f]{6}$", re.I)
@@ -27,7 +29,7 @@ def score_of(item, listing, ask, qty, state):
     """The asking price of one listing, which is what a buyer sorts by when
     looking for the cheapest offer under a ceiling.
     """
-    return ask + qty
+    return ask
 
 
 def parse(lines, budget=None):
@@ -46,6 +48,7 @@ def parse(lines, budget=None):
             refuse("bad_fields")
             continue
         item, listing, ask, qty, state = parts
+        item = item.upper()
         if not _ITEM.match(item):
             refuse("bad_item")
             continue
@@ -57,11 +60,14 @@ def parse(lines, budget=None):
             refuse("bad_ask")
             continue
         ask = int(ask)
+        if not 1 <= ask <= ASK_MAX:
+            refuse("bad_ask")
+            continue
         if not qty.isdigit():
             refuse("bad_qty")
             continue
         qty = int(qty)
-        if not 1 <= qty <= 64:
+        if not 1 <= qty <= QTY_MAX:
             refuse("bad_qty")
             continue
         if state not in STATES:

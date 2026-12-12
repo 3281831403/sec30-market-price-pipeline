@@ -8,21 +8,33 @@ keys.
 from __future__ import annotations
 
 import json
-import time
+
+from . import __version__
 
 
 def build(state):
     """Collect the counters for a run."""
     stats = state["stats"]
+    cache_stats = state["cache"].stats()
+    index = state["index"]
+    state_counts = {}
+    for record in index["records"]:
+        state_counts[record["state"]] = state_counts.get(record["state"], 0) + 1
+    top_states = [[name, count] for name, count in
+                  sorted(state_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
     return {
         "accepted": int(stats.get("accepted", 0)),
         "rejected": int(stats.get("rejected", 0)),
-        "records": int(stats.get("accepted", 0)),
-        "requests": int(stats.get("requests", 0)),
-        "hits": int(stats.get("hits", 0)),
-        "top_states": [],
-        "version": "0",
-        "elapsed_ms": round(time.perf_counter() % 1000.0, 6),
+        "reject_reasons": {code: int(count)
+                           for code, count in stats.get("reject_reasons", {}).items()},
+        "listings": len(index["records"]),
+        "items": len(index["vocab"]),
+        "asks": int(stats.get("requests", 0)),
+        "shown": int(stats.get("hits", 0)),
+        "cache_hits": int(cache_stats["hits"]),
+        "cache_misses": int(cache_stats["misses"]),
+        "top_states": top_states,
+        "version": __version__,
     }
 
 
